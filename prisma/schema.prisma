@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model GoogleAccount {
+  id                   String           @id @default(cuid())
+  email                String           @unique
+  name                 String
+  picture              String?
+  encryptedAccessToken String
+  encryptedRefreshToken String?
+  tokenExpiry          DateTime?
+  scopes               String           @default("")
+  isActive             Boolean          @default(true)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  sheets               MonitoredSheet[]
+}
+
+model SheetGroup {
+  id        String           @id @default(cuid())
+  name      String           @unique
+  color     String           @default("#10b981")
+  createdAt DateTime         @default(now())
+  sheets    MonitoredSheet[]
+}
+
+model MonitoredSheet {
+  id                String            @id @default(cuid())
+  spreadsheetId     String            @unique
+  title             String
+  url               String
+  ownerEmail        String            @default("")
+  accessLevel       String            @default("writer") // reader | commenter | writer | owner
+  aiPermissionLevel String            @default("suggestion") // readonly | suggestion | execute
+  healthScore       Int?
+  tagsJson          String            @default("[]")
+  purposeNote       String            @default("")
+  starred           Boolean           @default(false)
+  shared            Boolean           @default(false)
+  isDemo            Boolean           @default(false)
+  structureHash     String?
+  monitorSchedule   String            @default("off") // off | daily | weekly
+  maskSensitiveData Boolean           @default(false)
+  lastAuditedAt     DateTime?
+  googleModifiedAt  DateTime          @default(now())
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  googleAccountId   String?
+  googleAccount     GoogleAccount?    @relation(fields: [googleAccountId], references: [id], onDelete: SetNull)
+
+  groupId           String?
+  group             SheetGroup?       @relation(fields: [groupId], references: [id], onDelete: SetNull)
+
+  auditReports      AuditReport[]
+  chatMessages      ChatMessage[]
+  actionProposals   ActionProposal[]
+  monitorSnapshots  MonitorSnapshot[]
+}
+
+model AuditReport {
+  id                   String       @id @default(cuid())
+  sheetId              String
+  sheet                MonitoredSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  healthScore          Int
+  scoreBreakdownJson   String       // { structure, formula, data, format, performance }
+  structureSummaryJson String       // { tabCount, totalRows, totalCols, tabs: [...] }
+  aiExecutiveSummary   String
+  aiMode               String       @default("gemini") // gemini | heuristic
+  criticalCount        Int          @default(0)
+  highCount            Int          @default(0)
+  mediumCount          Int          @default(0)
+  lowCount             Int          @default(0)
+  formulaCount         Int          @default(0)
+  errorCount           Int          @default(0)
+  createdAt            DateTime     @default(now())
+
+  issues               AuditIssue[]
+}
+
+model AuditIssue {
+  id              String      @id @default(cuid())
+  reportId        String
+  report          AuditReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  category        String      // structure | formula | data | format | performance
+  severity        String      // critical | high | medium | low
+  certainty       String      @default("confirmed") // confirmed | suspected
+  location        String      // e.g. "Thu_Chi!D12"
+  problem         String
+  cause           String
+  impact          String
+  recommendation  String
+  expectedBenefit String
+  difficulty      String      @default("medium") // easy | medium | hard
+  status          String      @default("open") // open | resolved | ignored
+  createdAt       DateTime    @default(now())
+}
+
+model ChatMessage {
+  id            String         @id @default(cuid())
+  sheetId       String
+  sheet         MonitoredSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  role          String         // user | assistant
+  content       String
+  toolCallsJson String?
+  proposalId    String?
+  createdAt     DateTime       @default(now())
+}
+
+model ActionProposal {
+  id              String         @id @default(cuid())
+  sheetId         String
+  sheet           MonitoredSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  targetRange     String
+  actionType      String         // update_formula | update_value | format_range
+  description     String
+  beforeValueJson String
+  afterValueJson  String
+  status          String         @default("pending") // pending | executed | rejected
+  executedAt      DateTime?
+  createdAt       DateTime       @default(now())
+}
+
+model MonitorSnapshot {
+  id           String         @id @default(cuid())
+  sheetId      String
+  sheet        MonitoredSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  structureHash String
+  formulaCount Int
+  errorCount   Int
+  healthScore  Int
+  diffSummary  String
+  createdAt    DateTime       @default(now())
+}
