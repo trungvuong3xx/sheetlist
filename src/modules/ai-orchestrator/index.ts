@@ -70,7 +70,7 @@ Thông tin bảng tính:
     })}`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
       contents: prompt,
     });
 
@@ -251,7 +251,7 @@ Quy tắc bắt buộc:
 
   for (let turn = 0; turn < 4; turn++) {
     const res = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
       contents,
       config: {
         systemInstruction,
