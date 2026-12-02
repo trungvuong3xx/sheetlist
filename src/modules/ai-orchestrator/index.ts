@@ -371,13 +371,22 @@ Quy tắc bắt buộc:
 
       responseParts.push({
         functionResponse: {
+          ...(call.id ? { id: call.id } : {}),
           name: call.name,
           response: toolResult,
         },
       });
     }
 
-    contents.push({ role: "model", parts: modelParts });
+    const rawModelContent = res.candidates?.[0]?.content;
+    if (rawModelContent?.parts && rawModelContent.parts.length > 0) {
+      contents.push({
+        role: rawModelContent.role || "model",
+        parts: rawModelContent.parts as Array<Record<string, unknown>>,
+      });
+    } else {
+      contents.push({ role: "model", parts: modelParts });
+    }
     contents.push({ role: "user", parts: responseParts });
   }
 
