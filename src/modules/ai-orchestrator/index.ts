@@ -9,6 +9,49 @@ export function isGeminiConfigured(): boolean {
   return Boolean(key && key.trim().length > 10);
 }
 
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  params: Omit<Parameters<GoogleGenAI["models"]["generateContent"]>[0], "model">
+) {
+  const candidates = Array.from(
+    new Set([
+      process.env.GEMINI_MODEL || "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.0-flash",
+    ])
+  );
+
+  let lastError: unknown;
+  for (let i = 0; i < candidates.length; i++) {
+    const model = candidates[i];
+    try {
+      return await ai.models.generateContent({ ...params, model });
+    } catch (err: unknown) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isRetryable =
+        msg.includes("503") ||
+        msg.includes("UNAVAILABLE") ||
+        msg.includes("429") ||
+        msg.includes("RESOURCE_EXHAUSTED") ||
+        msg.includes("404") ||
+        msg.includes("NOT_FOUND");
+      if (!isRetryable || i === candidates.length - 1) {
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 600));
+    }
+  }
+
+  const msg = lastError instanceof Error ? lastError.message : String(lastError);
+  if (msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("429")) {
+    throw new Error(
+      "Máy chủ Gemini AI đang quá tải tạm thời (503). Vui lòng thử gửi lại sau vài giây."
+    );
+  }
+  throw lastError;
+}
+
 function maskSensitiveText(text: string): string {
   return text
     .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[EMAIL_ẨN]")
@@ -69,8 +112,7 @@ Thông tin bảng tính:
       })),
     })}`;
 
-    const response = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
+    const response = await generateWithFallback(ai, {
       contents: prompt,
     });
 
@@ -250,8 +292,7 @@ Quy tắc bắt buộc:
   ];
 
   for (let turn = 0; turn < 4; turn++) {
-    const res = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
+    const res = await generateWithFallback(ai, {
       contents,
       config: {
         systemInstruction,
